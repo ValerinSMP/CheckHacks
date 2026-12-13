@@ -6,6 +6,7 @@ import me.branduzzo.checkHacks.CheckPlayerData;
 import me.branduzzo.checkHacks.CommandRule;
 import me.branduzzo.checkHacks.HackDefinition;
 import me.branduzzo.checkHacks.HackResult;
+import me.branduzzo.checkHacks.ProbeEvidence;
 import com.github.retrooper.packetevents.util.Vector3i;
 import me.branduzzo.checkHacks.utils.FoliaScheduler;
 import me.branduzzo.checkHacks.utils.PacketSignProbe;
@@ -27,7 +28,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class CheckManager {
 
-    private static final String CTRL_KEYBIND = "key.forward";
     private static final int LINES_PER_SIGN = 3;
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final List<String> DEFAULT_BEDROCK_PREFIXES = List.of(".", "*");
@@ -58,7 +58,7 @@ public class CheckManager {
         if (target.hasPermission("checkhacks.bypass") || hacks == null || hacks.isEmpty()) return;
         UUID uuid = target.getUniqueId();
 
-        if (activeChecks.containsKey(uuid)) {
+        if (activeChecks.containsKey(uuid) || plugin.getLangCheckManager().isChecking(uuid)) {
             if (initiator != null) {
                 initiator.sendMessage(plugin.getMessageManager().get("already-checking",
                         Map.of("player", target.getName())));
@@ -83,7 +83,7 @@ public class CheckManager {
         CheckPlayerData data = new CheckPlayerData(uuid,
                 initiator != null ? initiator.getUniqueId() : null,
                 new ArrayList<>(hacks), batches, autoCheck, reason, false);
-        activeChecks.put(uuid, data);
+        if (activeChecks.putIfAbsent(uuid, data) != null) return;
 
         if (initiator != null) {
             initiator.sendMessage(plugin.getMessageManager().get("check-started",
@@ -108,6 +108,8 @@ public class CheckManager {
 
     private void processBatch(Player target, CheckPlayerData data) {
         UUID uuid = target.getUniqueId();
+        if (activeChecks.get(uuid) != data || !target.isOnline()) return;
+        String marker = ProbeEvidence.newMarker();
         List<HackDefinition> batch = data.getCurrentBatchHacks();
 
         Location signLoc = PacketSignProbe.findProbeLocation(target);
@@ -115,16 +117,16 @@ public class CheckManager {
         for (int i = 0; i < LINES_PER_SIGN; i++) {
             lines.add(i < batch.size() ? batch.get(i).getComponent() : Component.empty());
         }
-        lines.add(Component.keybind(CTRL_KEYBIND));
+        lines.add(Component.text(marker));
 
         data.setSignLocation(signLoc);
-        data.setAwaitingResponse(true);
+        data.setProbeMarker(marker);
         PacketSignProbe.open(target, signLoc, lines);
         PacketSignProbe.close(target);
 
         WrappedTask timeout = FoliaScheduler.runAtEntityLater(plugin, target, () -> {
             CheckPlayerData current = activeChecks.get(uuid);
-            if (current != data || !current.beginResponse()) return;
+            if (current != data || !current.claimProbe(marker)) return;
             PacketSignProbe.restore(target, signLoc);
             current.setSignLocation(null);
             for (HackDefinition hack : batch) current.getResults().put(hack.getId(), HackResult.PROTECTED);
@@ -145,7 +147,7 @@ public class CheckManager {
         Location loc = data.getSignLocation();
         if (loc == null) return false;
         if (loc.getBlockX() != x || loc.getBlockY() != y || loc.getBlockZ() != z) return false;
-        if (!data.beginResponse()) return false;
+        if (!data.claimResponse(lines)) return false;
         FoliaScheduler.runAtEntity(plugin, target, () -> handlePacketResponse(target, data, lines));
         return true;
     }
@@ -160,19 +162,16 @@ public class CheckManager {
         data.setSignLocation(null);
 
         List<HackDefinition> batch = data.getCurrentBatchHacks();
-        String ctrlResp = lines.length > 3 ? lines[3].strip() : "";
-        boolean exploitPreventer = ctrlResp.equalsIgnoreCase(CTRL_KEYBIND);
 
         StringBuilder log = new StringBuilder("[CheckHacks] Batch ").append(data.getCurrentBatch())
                 .append(" from ").append(target.getName());
-        if (exploitPreventer) log.append(" [ExploitPreventer DETECTED]");
         for (int i = 0; i < batch.size(); i++) {
             HackDefinition hack = batch.get(i);
-            String response = i < lines.length ? lines[i].strip() : "";
-            HackResult result = evaluateResponse(hack, response, exploitPreventer);
+            String response = lines[i];
+            HackResult result = ProbeEvidence.classify(response, hack.getKey(), hack.getFallback(),
+                    hack.getPositiveResponses());
             data.getResults().put(hack.getId(), result);
-            log.append(' ').append(hack.getDisplayName()).append('=').append(result)
-                    .append(" ('").append(response).append("')");
+            log.append(' ').append(hack.getDisplayName()).append('=').append(result);
         }
         plugin.getLogger().info(log.toString());
 
@@ -198,40 +197,6 @@ public class CheckManager {
         }
     }
 
-    private HackResult evaluateResponse(HackDefinition hack, String response, boolean exploitPreventer) {
-        if (response.isEmpty()) return HackResult.NOT_DETECTED;
-
-        String lowerKey = hack.getLowerKey();
-        int keyLength = lowerKey.length();
-        if (response.length() == keyLength + 1
-                && response.regionMatches(true, 0, lowerKey, 0, keyLength)
-                && Character.isLetter(response.charAt(keyLength))) {
-            return HackResult.NOT_DETECTED;
-        }
-
-        return switch (hack.getMode()) {
-            case METEOR -> {
-                if (response.equalsIgnoreCase(hack.getKey())) yield HackResult.DETECTED;
-                if (regionStartsWith(response, hack.getLowerFallback())) yield HackResult.NOT_DETECTED;
-                yield HackResult.DETECTED;
-            }
-            case TRANSLATE -> {
-                if (regionStartsWith(response, hack.getLowerFallback())) yield HackResult.NOT_DETECTED;
-                if (response.equalsIgnoreCase(hack.getKey())) yield HackResult.PROTECTED;
-                yield HackResult.DETECTED;
-            }
-            case KEYBIND -> {
-                if (exploitPreventer && response.equalsIgnoreCase(hack.getKey())) yield HackResult.PROTECTED;
-                if (response.equalsIgnoreCase(hack.getKey())) yield HackResult.NOT_DETECTED;
-                yield HackResult.DETECTED;
-            }
-        };
-    }
-
-    private static boolean regionStartsWith(String value, String prefix) {
-        return prefix.length() <= value.length() && value.regionMatches(true, 0, prefix, 0, prefix.length());
-    }
-
     private void finishCheck(UUID uuid) {
         CheckPlayerData data = activeChecks.remove(uuid);
         if (data == null) return;
@@ -248,8 +213,6 @@ public class CheckManager {
         Map<String, HackResult> results = data.getResults();
         boolean anyDetected = false;
         boolean anyProtected = false;
-        boolean allClean = true;
-        StringBuilder resultText = new StringBuilder();
 
         Component header = plugin.getMessageManager().get("check-complete", Map.of("player", targetName));
         plugin.getMessageManager().broadcastAlerts(header, false);
@@ -257,10 +220,8 @@ public class CheckManager {
 
         for (HackDefinition hack : allHacks) {
             HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
-            if (result == HackResult.DETECTED) { anyDetected = true; allClean = false; }
-            if (result == HackResult.PROTECTED) { anyProtected = true; allClean = false; }
-            if (result == HackResult.SKIPPED) allClean = false;
-            resultText.append(hack.getDisplayName()).append(": ").append(result.name()).append("\n");
+            if (result == HackResult.DETECTED) anyDetected = true;
+            if (result == HackResult.PROTECTED || result == HackResult.SKIPPED) anyProtected = true;
 
             String color = switch (result) {
                 case DETECTED -> "<red>";
@@ -288,11 +249,11 @@ public class CheckManager {
 
         ConfigManager cfg = plugin.getConfigManager();
 
-        if (cfg.isDoubleCheckEnabled() && !data.isConfirmScan() && (anyDetected || anyProtected)) {
+        if (cfg.isDoubleCheckEnabled() && !data.isConfirmScan() && anyDetected) {
             List<HackDefinition> flagged = new ArrayList<>();
             for (HackDefinition hack : allHacks) {
                 HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
-                if (result == HackResult.DETECTED || result == HackResult.PROTECTED) flagged.add(hack);
+                if (result == HackResult.DETECTED) flagged.add(hack);
             }
             if (!flagged.isEmpty()) {
                 Player online = Bukkit.getPlayer(uuid);
@@ -300,12 +261,7 @@ public class CheckManager {
             }
         }
 
-        if (cfg.isDoubleCheckEnabled() && !data.isConfirmScan() && anyDetected) {
-            notifyDiscord(uuid, targetName, "Resultado positivo sin confirmar",
-                    "El jugador salió antes de completar la confirmación", false);
-            return;
-        }
-        executeResultActions(data, targetName, anyDetected, anyProtected, allClean, results, allHacks);
+        applyModeration(data, targetPlayer, targetName, anyDetected || anyProtected);
     }
 
     private boolean startConfirmScan(Player target, CheckPlayerData original, List<HackDefinition> flagged) {
@@ -317,7 +273,7 @@ public class CheckManager {
         CheckPlayerData data = new CheckPlayerData(target.getUniqueId(),
                 original.getInitiatorUUID(), new ArrayList<>(flagged), batches,
                 false, original.getReason(), true);
-        activeChecks.put(target.getUniqueId(), data);
+        if (activeChecks.putIfAbsent(target.getUniqueId(), data) != null) return false;
 
         Component msg = plugin.getMessageManager().get("doublecheck", Map.of("player", target.getName()));
         plugin.getMessageManager().broadcastAlerts(msg, false);
@@ -327,77 +283,28 @@ public class CheckManager {
         return true;
     }
 
-    private void executeResultActions(CheckPlayerData data, String targetName,
-                                      boolean anyDetected, boolean anyProtected, boolean allClean,
-                                      Map<String, HackResult> results, List<HackDefinition> allHacks) {
-        if (data.isConfirmScan() && allClean) return;
-
+    private void applyModeration(CheckPlayerData data, Player target, String name, boolean needsReview) {
         ConfigManager cfg = plugin.getConfigManager();
-        final String name = targetName;
-
-        String detectedList = allHacks.stream()
-                .filter(hack -> results.getOrDefault(hack.getId(), HackResult.SKIPPED) == HackResult.DETECTED)
-                .map(HackDefinition::getDisplayName)
-                .reduce((a, b) -> a + ", " + b).orElse("");
-        String protectedList = allHacks.stream()
-                .filter(hack -> results.getOrDefault(hack.getId(), HackResult.SKIPPED) == HackResult.PROTECTED)
-                .map(HackDefinition::getDisplayName)
-                .reduce((a, b) -> a + ", " + b).orElse("");
-        String flaggedList = allHacks.stream()
-                .filter(hack -> {
-                    HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
-                    return result == HackResult.DETECTED || result == HackResult.PROTECTED;
-                })
-                .map(HackDefinition::getDisplayName)
-                .reduce((a, b) -> a + ", " + b).orElse("");
-
-        if (anyDetected && cfg.isCommandIfPositiveEnabled()) {
-            String command = applyCommandPlaceholders(cfg.getPositiveCommand(), name,
-                    detectedList.isEmpty() ? flaggedList : detectedList);
-            dispatch(command);
-        }
-        if (anyProtected && !anyDetected && cfg.isCommandIfProtectedEnabled()) {
-            String command = applyCommandPlaceholders(cfg.getProtectedCommand(), name,
-                    protectedList.isEmpty() ? flaggedList : protectedList);
-            dispatch(command);
-        }
-        if (allClean && cfg.isCommandIfCleanEnabled()) {
-            dispatch(applyCommandPlaceholders(cfg.getCleanCommand(), name, ""));
-        }
-
-        boolean kickQueued = false;
-        for (HackDefinition hack : allHacks) {
-            HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
+        UUID uuid = data.getTargetUUID();
+        for (HackDefinition hack : data.getAllHacks()) {
+            HackResult result = data.getResults().get(hack.getId());
+            if (!ProbeEvidence.canEnforce(cfg.isEnforcementEnabled(), data.isConfirmScan(), result)) continue;
             for (CommandRule rule : cfg.getRulesForHack(hack.getId())) {
-                if (rule.matchesResult(result)) {
-                    String command = applyCommandPlaceholders(rule.getCommand(), name, hack.getDisplayName());
-                    if (result == HackResult.DETECTED && command.startsWith("litebans:kick ")) {
-                        if (kickQueued) continue;
-                        kickQueued = true;
-                        FoliaScheduler.runGlobal(plugin, () -> {
-                            Player target = Bukkit.getPlayer(data.getTargetUUID());
-                            if (target == null || target.hasPermission("checkhacks.bypass")) return;
-                            if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
-                                notifyDiscord(data.getTargetUUID(), name, hack.getDisplayName(),
-                                        data.isConfirmScan() ? "Detectado en ambas pasadas" : "Detectado", true);
-                            }
-                        });
-                    } else {
-                        dispatch(command);
+                String command = applyCommandPlaceholders(rule.getCommand(), name, hack.getDisplayName());
+                if (!rule.matchesResult(result) || !command.startsWith("litebans:kick ")) continue;
+                FoliaScheduler.runGlobal(plugin, () -> {
+                    // A reconnect creates a different Player object even when the UUID is unchanged.
+                    if (!cfg.isEnforcementEnabled() || target == null || Bukkit.getPlayer(uuid) != target
+                            || !target.isOnline() || target.hasPermission("checkhacks.bypass")) return;
+                    if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                        notifyDiscord(uuid, name, hack.getDisplayName(), "Detectado en ambas pasadas", true);
                     }
-                }
+                });
+                return;
             }
         }
-        if (!kickQueued && (anyProtected || results.containsValue(HackResult.SKIPPED))) {
-            String summary = allHacks.stream()
-                    .filter(hack -> {
-                        HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
-                        return result == HackResult.PROTECTED || result == HackResult.SKIPPED;
-                    })
-                    .map(HackDefinition::getDisplayName).distinct()
-                    .reduce((a, b) -> a + ", " + b).orElse("Checks de mods");
-            notifyDiscord(data.getTargetUUID(), name, summary,
-                    anyProtected ? "Respuesta inconclusa del cliente" : "El cliente no respondió a tiempo", false);
+        if (needsReview || data.isConfirmScan()) {
+            notifyDiscord(uuid, name, "Checks de mods", "Resultado sin sanción automática", false);
         }
     }
 
@@ -415,11 +322,6 @@ public class CheckManager {
                 + (kick ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
                 + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
         WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
-    }
-
-    private void dispatch(String command) {
-        if (command == null || command.isBlank()) return;
-        FoliaScheduler.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
     }
 
     private String applyCommandPlaceholders(String command, String playerName, String hackName) {
@@ -454,7 +356,7 @@ public class CheckManager {
         Player player = Bukkit.getPlayer(data.getTargetUUID());
         if (player != null && player.isOnline()) PacketSignProbe.restore(player, loc);
         data.setSignLocation(null);
-        data.setAwaitingResponse(false);
+        data.setProbeMarker(null);
     }
 
     public void forget(UUID uuid) {

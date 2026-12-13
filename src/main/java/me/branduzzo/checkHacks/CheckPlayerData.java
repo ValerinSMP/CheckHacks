@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class CheckPlayerData {
 
@@ -23,7 +23,7 @@ public class CheckPlayerData {
     private long scanId = -1;
 
     private volatile Location signLocation;
-    private final AtomicBoolean awaitingResponse = new AtomicBoolean(false);
+    private final AtomicReference<String> activeMarker = new AtomicReference<>();
     private WrappedTask signTimeoutTask;
 
     public CheckPlayerData(UUID targetUUID, UUID initiatorUUID,
@@ -58,9 +58,16 @@ public class CheckPlayerData {
 
     public Location getSignLocation()            { return signLocation; }
     public void setSignLocation(Location l)      { this.signLocation = l; }
-    public boolean isAwaitingResponse()           { return awaitingResponse.get(); }
-    public void setAwaitingResponse(boolean value) { awaitingResponse.set(value); }
-    public boolean beginResponse()                { return awaitingResponse.compareAndSet(true, false); }
+    public void setProbeMarker(String marker) { activeMarker.set(marker); }
+    public boolean claimProbe(String marker) {
+        String current = activeMarker.get();
+        return current != null && current.equals(marker) && activeMarker.compareAndSet(current, null);
+    }
+
+    public boolean claimResponse(String[] lines) {
+        String current = activeMarker.get();
+        return ProbeEvidence.matchesBatch(current, lines) && activeMarker.compareAndSet(current, null);
+    }
     public WrappedTask getSignTimeoutTask()       { return signTimeoutTask; }
     public void setSignTimeoutTask(WrappedTask t) { this.signTimeoutTask = t; }
 }

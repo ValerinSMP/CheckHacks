@@ -24,6 +24,7 @@ public class PacketSignListener extends PacketListenerAbstract {
         Player player = event.getPlayer();
         if (player == null) return;
         WrapperPlayClientUpdateSign packet = new WrapperPlayClientUpdateSign(event);
+        if (!packet.isFrontText()) return;
         Vector3i position = packet.getBlockPosition();
         String[] lines = packet.getTextLines();
         if (plugin.getCheckManager().acceptSignUpdate(player, position, lines)

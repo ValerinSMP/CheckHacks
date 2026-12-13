@@ -78,7 +78,8 @@ public class ConfigManager {
                     mode = DetectionMode.TRANSLATE;
                 }
                 if (key.isBlank()) continue;
-                loaded.put(id, new HackDefinition(id, displayName, key, mode));
+                loaded.put(id, new HackDefinition(id, displayName, key, mode,
+                        new java.util.HashSet<>(section.getStringList(id + ".positive-responses"))));
             }
         }
         hacks = loaded;
@@ -126,7 +127,7 @@ public class ConfigManager {
         if (mod.isEmpty() || mod.equals("*")) return true;
         String id = normalize(hack.getId());
         String display = normalize(hack.getDisplayName());
-        return mod.equals(id) || mod.equals(display) || mod.startsWith(id) || id.startsWith(mod);
+        return mod.equals(id) || mod.equals(display);
     }
 
     private static String normalize(String s) {
@@ -178,6 +179,7 @@ public class ConfigManager {
 
     public int getDiscordCooldownSeconds() { return Math.max(1, masterConfig.getInt("discord.cooldown-seconds", 300)); }
     public String getDiscordServerName() { return masterConfig.getString("discord.server-name", "Lobby"); }
+    public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }
     public String  getWebhookUrl()      { return masterConfig.getString("discord.webhook-url", ""); }
     public int     getEmbedColor()      { return masterConfig.getInt("discord.embed-color", 16776960); }

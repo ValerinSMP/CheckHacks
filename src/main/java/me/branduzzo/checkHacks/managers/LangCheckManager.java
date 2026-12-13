@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import me.branduzzo.checkHacks.AlertMode;
 import me.branduzzo.checkHacks.CheckHacksPlugin;
 import me.branduzzo.checkHacks.LangCheckData;
+import me.branduzzo.checkHacks.ProbeEvidence;
 import me.branduzzo.checkHacks.utils.FoliaScheduler;
 import me.branduzzo.checkHacks.utils.PacketSignProbe;
 import me.branduzzo.checkHacks.utils.WebhookUtil;
@@ -39,7 +40,7 @@ public class LangCheckManager {
     public void startCheck(Player target, Player initiator, Map<String, String> languages) {
         UUID uuid = target.getUniqueId();
 
-        if (activeChecks.containsKey(uuid)) {
+        if (activeChecks.containsKey(uuid) || plugin.getCheckManager().isChecking(uuid)) {
             if (initiator != null) {
                 initiator.sendMessage(plugin.getMessageManager().get("already-checking",
                         Map.of("player", target.getName())));
@@ -61,21 +62,23 @@ public class LangCheckManager {
 
     private void setupLangSign(Player target, LangCheckData data) {
         UUID uuid = target.getUniqueId();
+        if (activeChecks.get(uuid) != data || !target.isOnline()) return;
+        String marker = ProbeEvidence.newMarker();
         Location signLoc = PacketSignProbe.findProbeLocation(target);
         List<Component> lines = List.of(
                 Component.translatable(LANG_KEY, LANG_FALLBACK),
                 Component.empty(),
                 Component.empty(),
-                Component.empty());
+                Component.text(marker));
 
         data.setSignLocation(signLoc);
-        data.setAwaitingResponse(true);
+        data.setProbeMarker(marker);
         PacketSignProbe.open(target, signLoc, lines);
         PacketSignProbe.close(target);
 
         WrappedTask timeout = FoliaScheduler.runAtEntityLater(plugin, target, () -> {
             LangCheckData current = activeChecks.get(uuid);
-            if (current != data || !current.beginResponse()) return;
+            if (current != data || !current.claimProbe(marker)) return;
             PacketSignProbe.restore(target, signLoc);
             current.setSignLocation(null);
             activeChecks.remove(uuid);
@@ -98,7 +101,7 @@ public class LangCheckManager {
         Location loc = data.getSignLocation();
         if (loc == null) return false;
         if (loc.getBlockX() != x || loc.getBlockY() != y || loc.getBlockZ() != z) return false;
-        if (!data.beginResponse()) return false;
+        if (!data.claimResponse(lines)) return false;
         FoliaScheduler.runAtEntity(plugin, target, () -> handleResponse(target, data, lines));
         return true;
     }
@@ -182,7 +185,7 @@ public class LangCheckManager {
         Player player = Bukkit.getPlayer(data.getTargetUUID());
         if (player != null && player.isOnline()) PacketSignProbe.restore(player, loc);
         data.setSignLocation(null);
-        data.setAwaitingResponse(false);
+        data.setProbeMarker(null);
     }
 
     public void forget(UUID uuid) {

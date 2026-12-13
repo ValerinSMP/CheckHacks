@@ -83,16 +83,8 @@ public final class PacketSignProbe {
     }
 
     public static void restore(Player player, Location loc) {
-        if (!packetEventsEnabled) {
-            LegacySignProbe.restore(player, loc);
-            return;
-        }
-        User user = user(player);
-        if (user == null) return;
-        try {
-            WrappedBlockState air = WrappedBlockState.getByString(user.getClientVersion(), "minecraft:air");
-            user.sendPacket(new WrapperPlayServerBlockChange(position(loc), air));
-        } catch (Exception ignored) {
+        if (loc.getWorld().equals(player.getWorld())) {
+            player.sendBlockChange(loc, loc.getBlock().getBlockData());
         }
     }
 

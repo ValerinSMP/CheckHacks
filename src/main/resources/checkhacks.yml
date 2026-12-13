@@ -201,6 +201,9 @@ command-rules:
     result: DETECTED
     command: "tempban %player% 31d Meteor Client"
 
+# Enforcement requires an exact positive response twice and a LiteBans kick rule.
+# positive-responses can be set on an individual, verified hack definition.
+enforcement-enabled: false
 doublecheck: true
 timeout-ticks: 200
 between-sign-ticks: 1

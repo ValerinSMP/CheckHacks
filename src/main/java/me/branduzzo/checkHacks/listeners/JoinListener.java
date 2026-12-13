@@ -60,7 +60,7 @@ public class JoinListener implements Listener {
                     plugin.getMessageManager().broadcastAlerts(
                             plugin.getMessageManager().get("join-check", Map.of("player", player.getName())));
                     plugin.getCheckManager().startCheck(player, null, hacks, true, "Auto-join check");
-                }, 60L);
+                }, plugin.getConfigManager().getJoinDelayTicks());
             }
         }
 

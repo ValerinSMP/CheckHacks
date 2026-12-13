@@ -129,6 +129,18 @@ public class CheckManager {
             if (current != data || !current.claimProbe(marker)) return;
             PacketSignProbe.restore(target, signLoc);
             current.setSignLocation(null);
+            boolean retry = "Auto-join check".equals(current.getReason()) && current.retryFirstBatch();
+            int rejected = current.takeRejectedReplies();
+            if (plugin.getConfigManager().isProbeDiagnosticsEnabled()) {
+                plugin.getLogger().info("Probe timeout player=" + target.getName()
+                        + " batch=" + (current.getCurrentBatch() + 1)
+                        + " rejectedReplies=" + rejected + " retry=" + retry
+                        + " mods=" + batch.stream().map(HackDefinition::getId).toList());
+            }
+            if (retry) {
+                FoliaScheduler.runAtEntityLater(plugin, target, () -> processBatch(target, current), 40L);
+                return;
+            }
             for (HackDefinition hack : batch) current.getResults().put(hack.getId(), HackResult.PROTECTED);
             current.incrementBatch();
             scheduleNextOrFinish(uuid);
@@ -147,7 +159,10 @@ public class CheckManager {
         Location loc = data.getSignLocation();
         if (loc == null) return false;
         if (loc.getBlockX() != x || loc.getBlockY() != y || loc.getBlockZ() != z) return false;
-        if (!data.claimResponse(lines)) return false;
+        if (!data.claimResponse(lines)) {
+            data.recordRejectedReply();
+            return false;
+        }
         FoliaScheduler.runAtEntity(plugin, target, () -> handlePacketResponse(target, data, lines));
         return true;
     }
@@ -173,7 +188,11 @@ public class CheckManager {
             data.getResults().put(hack.getId(), result);
             log.append(' ').append(hack.getDisplayName()).append('=').append(result);
         }
-        plugin.getLogger().info(log.toString());
+        int rejected = data.takeRejectedReplies();
+        if (plugin.getConfigManager().isProbeDiagnosticsEnabled()) {
+            log.append(" rejectedReplies=").append(rejected);
+            plugin.getLogger().info(log.toString());
+        }
 
         data.incrementBatch();
         scheduleNextOrFinish(uuid);
@@ -304,7 +323,12 @@ public class CheckManager {
             }
         }
         if (needsReview || data.isConfirmScan()) {
-            notifyDiscord(uuid, name, "Checks de mods", "Resultado sin sanción automática", false);
+            String inconclusive = data.getAllHacks().stream()
+                    .filter(hack -> data.getResults().getOrDefault(hack.getId(), HackResult.SKIPPED)
+                            != HackResult.NOT_DETECTED)
+                    .map(HackDefinition::getDisplayName).distinct()
+                    .reduce((left, right) -> left + ", " + right).orElse("Confirmación");
+            notifyDiscord(uuid, name, inconclusive, "No se obtuvo una detección confirmada y sancionable", false);
         }
     }
 

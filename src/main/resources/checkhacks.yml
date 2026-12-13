@@ -156,6 +156,7 @@ default-check-hacks:
   - auto-clicker-mc
 
 auto-check-on-join:
+  delay-ticks: 120
   enabled: false
   only-first-join: false
   hacks:
@@ -204,6 +205,7 @@ command-rules:
 # Enforcement requires an exact positive response twice and a LiteBans kick rule.
 # positive-responses can be set on an individual, verified hack definition.
 enforcement-enabled: false
+probe-diagnostics: true
 doublecheck: true
 timeout-ticks: 200
 between-sign-ticks: 1

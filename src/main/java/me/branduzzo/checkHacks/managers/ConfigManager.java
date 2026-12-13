@@ -179,6 +179,8 @@ public class ConfigManager {
 
     public int getDiscordCooldownSeconds() { return Math.max(1, masterConfig.getInt("discord.cooldown-seconds", 300)); }
     public String getDiscordServerName() { return masterConfig.getString("discord.server-name", "Lobby"); }
+    public long getJoinDelayTicks() { return Math.clamp(hacksConfig.getLong("auto-check-on-join.delay-ticks", 120), 20, 1200); }
+    public boolean isProbeDiagnosticsEnabled() { return hacksConfig.getBoolean("probe-diagnostics", true); }
     public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }
     public String  getWebhookUrl()      { return masterConfig.getString("discord.webhook-url", ""); }

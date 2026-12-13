@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class CheckPlayerData {
 
@@ -16,6 +17,8 @@ public class CheckPlayerData {
     private final List<HackDefinition> allHacks;
     private final List<List<HackDefinition>> batches;
     private int currentBatch;
+    private final AtomicInteger rejectedReplies = new AtomicInteger();
+    private boolean firstBatchRetried;
     private final Map<String, HackResult> results;
     private final boolean autoCheck;
     private final boolean confirmScan;
@@ -46,6 +49,13 @@ public class CheckPlayerData {
     public List<HackDefinition> getAllHacks()           { return allHacks; }
     public List<List<HackDefinition>> getBatches()     { return batches; }
     public int getCurrentBatch()                       { return currentBatch; }
+    public void recordRejectedReply() { rejectedReplies.incrementAndGet(); }
+    public int takeRejectedReplies() { return rejectedReplies.getAndSet(0); }
+    public boolean retryFirstBatch() {
+        if (!autoCheck || currentBatch != 0 || firstBatchRetried) return false;
+        firstBatchRetried = true;
+        return true;
+    }
     public void incrementBatch()                       { currentBatch++; }
     public Map<String, HackResult> getResults()        { return results; }
     public boolean isAutoCheck()                       { return autoCheck; }

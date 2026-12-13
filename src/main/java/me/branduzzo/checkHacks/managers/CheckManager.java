@@ -328,7 +328,7 @@ public class CheckManager {
                             != HackResult.NOT_DETECTED)
                     .map(HackDefinition::getDisplayName).distinct()
                     .reduce((left, right) -> left + ", " + right).orElse("Confirmación");
-            notifyDiscord(uuid, name, inconclusive, "No se obtuvo una detección confirmada y sancionable", false);
+            notifyDiscord(uuid, name, inconclusive, "La prueba quedó pendiente o la respuesta no se pudo validar. No se confirmó ningún mod.", false);
         }
     }
 
@@ -342,7 +342,7 @@ public class CheckManager {
         String title = kick ? "🚫 Mod no permitido" : "⚠️ Comprobación inconclusa";
         String body = "👤 **Jugador** " + player + "\n"
                 + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
-                + "🧩 **" + (kick ? "Mod" : "Comprobación") + "** " + mod + "\n"
+                + "🧩 **" + (kick ? "Mod" : "Firmas sin confirmar") + "** " + mod + "\n"
                 + (kick ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
                 + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
         WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);

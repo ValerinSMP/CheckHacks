@@ -51,7 +51,7 @@ public class JoinListener implements Listener {
             plugin.getUpdateManager().notifyIfAvailable(player);
         }
 
-        if (plugin.getConfigManager().isJoinCheckEnabled()) {
+        if (plugin.getConfigManager().isJoinCheckEnabled() && !player.hasPermission("checkhacks.bypass")) {
             if (!plugin.getConfigManager().isOnlyFirstJoin() || alreadyHackChecked.add(uuid)) {
                 FoliaScheduler.runAtEntityLater(plugin, player, () -> {
                     if (!player.isOnline()) return;

@@ -40,6 +40,7 @@ public class CheckManager {
     private final CheckHacksPlugin plugin;
     private final Map<UUID, CheckPlayerData> activeChecks = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastAutoCheck = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDiscordAlert = new ConcurrentHashMap<>();
 
     public CheckManager(CheckHacksPlugin plugin) {
         this.plugin = plugin;
@@ -54,7 +55,7 @@ public class CheckManager {
 
     public void startCheck(Player target, Player initiator,
                            List<HackDefinition> hacks, boolean autoCheck, String reason) {
-        if (hacks == null || hacks.isEmpty()) return;
+        if (target.hasPermission("checkhacks.bypass") || hacks == null || hacks.isEmpty()) return;
         UUID uuid = target.getUniqueId();
 
         if (activeChecks.containsKey(uuid)) {
@@ -287,16 +288,6 @@ public class CheckManager {
 
         ConfigManager cfg = plugin.getConfigManager();
 
-        if (cfg.isDiscordEnabled()) {
-            String hacksChecked = allHacks.stream()
-                    .map(HackDefinition::getDisplayName)
-                    .reduce((a, b) -> a + ", " + b).orElse("none");
-            WebhookUtil.sendResult(cfg.getWebhookUrl(), cfg.getEmbedColor(),
-                    cfg.getDiscordMessage(), targetName, checkerName,
-                    reason, hacksChecked, resultText.toString().trim(),
-                    cfg.isDiscordUseComponentsV2());
-        }
-
         if (cfg.isDoubleCheckEnabled() && !data.isConfirmScan() && (anyDetected || anyProtected)) {
             List<HackDefinition> flagged = new ArrayList<>();
             for (HackDefinition hack : allHacks) {
@@ -309,6 +300,11 @@ public class CheckManager {
             }
         }
 
+        if (cfg.isDoubleCheckEnabled() && !data.isConfirmScan() && anyDetected) {
+            notifyDiscord(uuid, targetName, "Resultado positivo sin confirmar",
+                    "El jugador salió antes de completar la confirmación", false);
+            return;
+        }
         executeResultActions(data, targetName, anyDetected, anyProtected, allClean, results, allHacks);
     }
 
@@ -369,14 +365,56 @@ public class CheckManager {
             dispatch(applyCommandPlaceholders(cfg.getCleanCommand(), name, ""));
         }
 
+        boolean kickQueued = false;
         for (HackDefinition hack : allHacks) {
             HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
             for (CommandRule rule : cfg.getRulesForHack(hack.getId())) {
                 if (rule.matchesResult(result)) {
-                    dispatch(applyCommandPlaceholders(rule.getCommand(), name, hack.getDisplayName()));
+                    String command = applyCommandPlaceholders(rule.getCommand(), name, hack.getDisplayName());
+                    if (result == HackResult.DETECTED && command.startsWith("litebans:kick ")) {
+                        if (kickQueued) continue;
+                        kickQueued = true;
+                        FoliaScheduler.runGlobal(plugin, () -> {
+                            Player target = Bukkit.getPlayer(data.getTargetUUID());
+                            if (target == null || target.hasPermission("checkhacks.bypass")) return;
+                            if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                                notifyDiscord(data.getTargetUUID(), name, hack.getDisplayName(),
+                                        data.isConfirmScan() ? "Detectado en ambas pasadas" : "Detectado", true);
+                            }
+                        });
+                    } else {
+                        dispatch(command);
+                    }
                 }
             }
         }
+        if (!kickQueued && (anyProtected || results.containsValue(HackResult.SKIPPED))) {
+            String summary = allHacks.stream()
+                    .filter(hack -> {
+                        HackResult result = results.getOrDefault(hack.getId(), HackResult.SKIPPED);
+                        return result == HackResult.PROTECTED || result == HackResult.SKIPPED;
+                    })
+                    .map(HackDefinition::getDisplayName).distinct()
+                    .reduce((a, b) -> a + ", " + b).orElse("Checks de mods");
+            notifyDiscord(data.getTargetUUID(), name, summary,
+                    anyProtected ? "Respuesta inconclusa del cliente" : "El cliente no respondió a tiempo", false);
+        }
+    }
+
+    private void notifyDiscord(UUID uuid, String player, String mod, String result, boolean kick) {
+        ConfigManager cfg = plugin.getConfigManager();
+        if (!cfg.isDiscordEnabled()) return;
+        long now = System.currentTimeMillis();
+        long cooldown = cfg.getDiscordCooldownSeconds() * 1000L;
+        lastDiscordAlert.entrySet().removeIf(entry -> now - entry.getValue() >= cooldown);
+        if (lastDiscordAlert.putIfAbsent(uuid, now) != null) return;
+        String title = kick ? "🚫 Mod no permitido" : "⚠️ Comprobación inconclusa";
+        String body = "👤 **Jugador** " + player + "\n"
+                + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
+                + "🧩 **" + (kick ? "Mod" : "Comprobación") + "** " + mod + "\n"
+                + (kick ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
+                + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
+        WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
     }
 
     private void dispatch(String command) {

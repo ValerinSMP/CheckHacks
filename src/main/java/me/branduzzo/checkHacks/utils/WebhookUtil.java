@@ -99,6 +99,9 @@ public class WebhookUtil {
         top.add(container);
         JsonObject root = new JsonObject();
         root.addProperty("flags", COMPONENTS_V2_FLAG);
+        JsonObject mentions = new JsonObject();
+        mentions.add("parse", new JsonArray());
+        root.add("allowed_mentions", mentions);
         root.add("components", top);
         return root.toString();
     }
@@ -132,7 +135,7 @@ public class WebhookUtil {
                 HttpRequest request = HttpRequest.newBuilder(URI.create(withQuery(webhookUrl)))
                         .timeout(Duration.ofSeconds(8))
                         .header("Content-Type", "application/json; charset=UTF-8")
-                        .header("User-Agent", "CheckHacks/1.3.2")
+                        .header("User-Agent", "DiscordBot (https://valerinsmp.com, 1.0)")
                         .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                         .build();
                 HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
@@ -140,7 +143,7 @@ public class WebhookUtil {
                     System.err.println("[CheckHacks] Webhook HTTP " + response.statusCode() + ": " + response.body());
                 }
             } catch (Exception e) {
-                System.err.println("[CheckHacks] Webhook error: " + e.getMessage());
+                System.err.println("[CheckHacks] Webhook error: " + e.getClass().getSimpleName());
             }
         });
     }

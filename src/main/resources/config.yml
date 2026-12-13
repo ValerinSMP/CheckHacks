@@ -9,6 +9,8 @@ web-editor:
 
 discord:
   enabled: false
+  cooldown-seconds: 300
+  server-name: "Lobby"
   webhook-url: "https://discord.com/api/webhooks/CHANGE_ME"
   embed-color: 16776960
   use-components-v2: true

@@ -176,6 +176,8 @@ public class ConfigManager {
     public boolean isBedrockEnabled()        { return masterConfig.getBoolean("bedrock.enabled", true); }
     public List<String> getBedrockPrefixes() { return masterConfig.getStringList("bedrock.prefixes"); }
 
+    public int getDiscordCooldownSeconds() { return Math.max(1, masterConfig.getInt("discord.cooldown-seconds", 300)); }
+    public String getDiscordServerName() { return masterConfig.getString("discord.server-name", "Lobby"); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }
     public String  getWebhookUrl()      { return masterConfig.getString("discord.webhook-url", ""); }
     public int     getEmbedColor()      { return masterConfig.getInt("discord.embed-color", 16776960); }

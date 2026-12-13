@@ -14,14 +14,14 @@ public class CheckPlayerDataTest {
         CheckPlayerData scan = scan(true, false);
         scan.setProbeMarker("CHfirst");
         assertTrue(scan.claimProbe("CHfirst"));
-        assertTrue(scan.retryFirstBatch());
+        assertTrue(scan.retryTimedOutBatch());
         scan.setProbeMarker("CHretry");
 
         assertFalse(scan.claimResponse(reply("CHfirst")));
         assertTrue(scan.claimResponse(reply("CHretry")));
         assertFalse(scan.claimResponse(reply("CHretry")));
         assertFalse(scan.claimProbe("CHretry"));
-        assertFalse(scan.retryFirstBatch());
+        assertFalse(scan.retryTimedOutBatch());
         assertEquals(0, scan.getCurrentBatch());
     }
 
@@ -43,15 +43,33 @@ public class CheckPlayerDataTest {
         confirmation.setProbeMarker("CHconfirm");
         assertFalse(confirmation.claimResponse(reply("CHfirst")));
         assertTrue(confirmation.claimResponse(reply("CHconfirm")));
-        assertFalse(confirmation.retryFirstBatch());
+        assertFalse(confirmation.retryTimedOutBatch());
     }
 
     @Test
-    public void laterAndManualBatchesDoNotUseJoinRetry() {
+    public void autofishInThirdBatchCanUseTheJoinRetry() {
         CheckPlayerData automatic = scan(true, false);
         automatic.incrementBatch();
-        assertFalse(automatic.retryFirstBatch());
-        assertFalse(scan(false, false).retryFirstBatch());
+        automatic.incrementBatch();
+        automatic.setProbeMarker("CHautofish");
+        assertTrue(automatic.claimProbe("CHautofish"));
+        assertTrue(automatic.retryTimedOutBatch());
+        assertEquals(2, automatic.getCurrentBatch());
+
+        automatic.setProbeMarker("CHautofishretry");
+        assertFalse(automatic.claimResponse(reply("CHautofish")));
+        assertTrue(automatic.claimResponse(reply("CHautofishretry")));
+        assertFalse(automatic.retryTimedOutBatch());
+    }
+
+    @Test
+    public void retryBudgetIsSharedAcrossBatchesAndManualChecksAreExcluded() {
+        CheckPlayerData automatic = scan(true, false);
+        assertTrue(automatic.retryTimedOutBatch());
+        automatic.incrementBatch();
+        assertFalse(automatic.retryTimedOutBatch());
+        assertFalse(scan(false, false).retryTimedOutBatch());
+        assertFalse(scan(true, true).retryTimedOutBatch());
     }
 
     @Test

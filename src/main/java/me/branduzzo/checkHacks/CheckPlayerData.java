@@ -18,7 +18,7 @@ public class CheckPlayerData {
     private final List<List<HackDefinition>> batches;
     private int currentBatch;
     private final AtomicInteger rejectedReplies = new AtomicInteger();
-    private boolean firstBatchRetried;
+    private boolean joinRetryUsed;
     private boolean probeTimedOut;
     private final Map<String, HackResult> results;
     private final boolean autoCheck;
@@ -52,9 +52,9 @@ public class CheckPlayerData {
     public int getCurrentBatch()                       { return currentBatch; }
     public void recordRejectedReply() { rejectedReplies.incrementAndGet(); }
     public int takeRejectedReplies() { return rejectedReplies.getAndSet(0); }
-    public boolean retryFirstBatch() {
-        if (!autoCheck || currentBatch != 0 || firstBatchRetried) return false;
-        firstBatchRetried = true;
+    public boolean retryTimedOutBatch() {
+        if (!autoCheck || confirmScan || joinRetryUsed) return false;
+        joinRetryUsed = true;
         return true;
     }
     public void markProbeTimeout() { probeTimedOut = true; }

@@ -129,7 +129,7 @@ public class CheckManager {
             if (current != data || !current.claimProbe(marker)) return;
             PacketSignProbe.restore(target, signLoc);
             current.setSignLocation(null);
-            boolean retry = "Auto-join check".equals(current.getReason()) && current.retryFirstBatch();
+            boolean retry = "Auto-join check".equals(current.getReason()) && current.retryTimedOutBatch();
             int rejected = current.takeRejectedReplies();
             if (plugin.getConfigManager().isProbeDiagnosticsEnabled()) {
                 plugin.getLogger().info("Probe timeout player=" + target.getName()

@@ -19,6 +19,7 @@ public class CheckPlayerData {
     private int currentBatch;
     private final AtomicInteger rejectedReplies = new AtomicInteger();
     private boolean firstBatchRetried;
+    private boolean probeTimedOut;
     private final Map<String, HackResult> results;
     private final boolean autoCheck;
     private final boolean confirmScan;
@@ -56,6 +57,8 @@ public class CheckPlayerData {
         firstBatchRetried = true;
         return true;
     }
+    public void markProbeTimeout() { probeTimedOut = true; }
+    public boolean hadProbeTimeout() { return probeTimedOut; }
     public void incrementBatch()                       { currentBatch++; }
     public Map<String, HackResult> getResults()        { return results; }
     public boolean isAutoCheck()                       { return autoCheck; }

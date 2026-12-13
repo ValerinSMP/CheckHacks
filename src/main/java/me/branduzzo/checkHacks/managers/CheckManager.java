@@ -141,6 +141,7 @@ public class CheckManager {
                 FoliaScheduler.runAtEntityLater(plugin, target, () -> processBatch(target, current), 40L);
                 return;
             }
+            current.markProbeTimeout();
             for (HackDefinition hack : batch) current.getResults().put(hack.getId(), HackResult.PROTECTED);
             current.incrementBatch();
             scheduleNextOrFinish(uuid);
@@ -323,12 +324,10 @@ public class CheckManager {
             }
         }
         if (needsReview || data.isConfirmScan()) {
-            String inconclusive = data.getAllHacks().stream()
-                    .filter(hack -> data.getResults().getOrDefault(hack.getId(), HackResult.SKIPPED)
-                            != HackResult.NOT_DETECTED)
-                    .map(HackDefinition::getDisplayName).distinct()
-                    .reduce((left, right) -> left + ", " + right).orElse("Confirmación");
-            notifyDiscord(uuid, name, inconclusive, "La prueba quedó pendiente o la respuesta no se pudo validar. No se confirmó ningún mod.", false);
+            String detail = data.hadProbeTimeout()
+                    ? "Una tanda no recibió respuesta a tiempo."
+                    : "La respuesta de la prueba no se pudo validar.";
+            notifyDiscord(uuid, name, "", detail + " No se confirmó ningún mod.", false);
         }
     }
 
@@ -342,7 +341,7 @@ public class CheckManager {
         String title = kick ? "🚫 Mod no permitido" : "⚠️ Comprobación inconclusa";
         String body = "👤 **Jugador** " + player + "\n"
                 + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
-                + "🧩 **" + (kick ? "Mod" : "Firmas sin confirmar") + "** " + mod + "\n"
+                + (kick ? "🧩 **Mod** " + mod + "\n" : "")
                 + (kick ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
                 + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
         WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);

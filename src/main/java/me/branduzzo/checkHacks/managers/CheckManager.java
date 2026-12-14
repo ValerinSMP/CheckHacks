@@ -40,7 +40,7 @@ public class CheckManager {
     private final CheckHacksPlugin plugin;
     private final Map<UUID, CheckPlayerData> activeChecks = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastAutoCheck = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastDiscordAlert = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastDiscordAlert = new ConcurrentHashMap<>();
 
     public CheckManager(CheckHacksPlugin plugin) {
         this.plugin = plugin;
@@ -323,6 +323,16 @@ public class CheckManager {
                 return;
             }
         }
+        if (data.isConfirmScan()) {
+            String confirmed = data.getAllHacks().stream()
+                    .filter(hack -> data.getResults().get(hack.getId()) == HackResult.DETECTED)
+                    .map(HackDefinition::getDisplayName).distinct()
+                    .collect(java.util.stream.Collectors.joining(", "));
+            if (!confirmed.isEmpty()) {
+                notifyDiscord(uuid, name, confirmed, "Firma confirmada en ambas pasadas", false);
+                return;
+            }
+        }
         if (needsReview || data.isConfirmScan()) {
             String detail = data.hadProbeTimeout()
                     ? "Una tanda no recibió respuesta a tiempo."
@@ -337,12 +347,13 @@ public class CheckManager {
         long now = System.currentTimeMillis();
         long cooldown = cfg.getDiscordCooldownSeconds() * 1000L;
         lastDiscordAlert.entrySet().removeIf(entry -> now - entry.getValue() >= cooldown);
-        if (lastDiscordAlert.putIfAbsent(uuid, now) != null) return;
-        String title = kick ? "🚫 Mod no permitido" : "⚠️ Comprobación inconclusa";
+        boolean confirmed = !mod.isEmpty();
+        if (lastDiscordAlert.putIfAbsent(uuid + (confirmed ? ":confirmed" : ":inconclusive"), now) != null) return;
+        String title = kick ? "🚫 Mod no permitido" : (confirmed ? "🔎 Firma de mod detectada" : "⚠️ Comprobación inconclusa");
         String body = "👤 **Jugador** " + player + "\n"
                 + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
-                + (kick ? "🧩 **Mod** " + mod + "\n" : "")
-                + (kick ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
+                + (confirmed ? "🧩 **Firma de** " + mod + "\n" : "")
+                + (confirmed ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
                 + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
         WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
     }

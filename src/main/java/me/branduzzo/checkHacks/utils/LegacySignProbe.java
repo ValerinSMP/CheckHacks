@@ -26,7 +26,7 @@ public final class LegacySignProbe {
     private LegacySignProbe() {
     }
 
-    public static void open(Player player, Location loc, List<Component> lines) {
+    public static void place(Player player, Location loc, List<Component> lines) {
         try {
             Object connection = connection(player);
             if (connection == null) return;
@@ -34,7 +34,15 @@ public final class LegacySignProbe {
             Object pos = blockPos(loc);
             send(connection, blockUpdate(pos, blockState("OAK_SIGN")));
             send(connection, blockEntity(pos, lines));
-            send(connection, openEditor(pos));
+        } catch (Throwable error) {
+            log("place", error);
+        }
+    }
+
+    public static void openEditor(Player player, Location loc) {
+        try {
+            Object connection = connection(player);
+            if (connection != null) send(connection, openEditor(blockPos(loc)));
         } catch (Throwable error) {
             log("open", error);
         }

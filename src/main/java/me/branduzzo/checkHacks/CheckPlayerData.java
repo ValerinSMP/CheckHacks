@@ -72,6 +72,7 @@ public class CheckPlayerData {
     public Location getSignLocation()            { return signLocation; }
     public void setSignLocation(Location l)      { this.signLocation = l; }
     public void setProbeMarker(String marker) { activeMarker.set(marker); }
+    public boolean isProbeActive(String marker) { return marker.equals(activeMarker.get()); }
     public boolean claimProbe(String marker) {
         String current = activeMarker.get();
         return current != null && current.equals(marker) && activeMarker.compareAndSet(current, null);

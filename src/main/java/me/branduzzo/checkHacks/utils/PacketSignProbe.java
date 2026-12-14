@@ -59,8 +59,13 @@ public final class PacketSignProbe {
     }
 
     public static void open(Player player, Location loc, List<Component> lines) {
+        place(player, loc, lines);
+        openEditor(player, loc);
+    }
+
+    public static void place(Player player, Location loc, List<Component> lines) {
         if (!packetEventsEnabled) {
-            LegacySignProbe.open(player, loc, lines);
+            LegacySignProbe.place(player, loc, lines);
             return;
         }
         User user = user(player);
@@ -70,7 +75,15 @@ public final class PacketSignProbe {
         WrappedBlockState sign = StateTypes.OAK_SIGN.createBlockState(version);
         user.sendPacket(new WrapperPlayServerBlockChange(pos, sign));
         user.sendPacket(new WrapperPlayServerBlockEntityData(pos, BlockEntityTypes.SIGN, buildNbt(lines, version)));
-        user.sendPacket(new WrapperPlayServerOpenSignEditor(pos, true));
+    }
+
+    public static void openEditor(Player player, Location loc) {
+        if (!packetEventsEnabled) {
+            LegacySignProbe.openEditor(player, loc);
+            return;
+        }
+        User user = user(player);
+        if (user != null) user.sendPacket(new WrapperPlayServerOpenSignEditor(position(loc), true));
     }
 
     public static void close(Player player) {

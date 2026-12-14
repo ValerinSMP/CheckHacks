@@ -83,6 +83,18 @@ public class CheckPlayerDataTest {
         assertEquals(1, scan.takeRejectedReplies());
     }
 
+    @Test
+    public void deferredEditorActionsOnlyRunForTheActiveMarker() {
+        CheckPlayerData scan = scan(true, false);
+        scan.setProbeMarker("CHfirst");
+        assertTrue(scan.isProbeActive("CHfirst"));
+        assertTrue(scan.claimResponse(reply("CHfirst")));
+        assertFalse(scan.isProbeActive("CHfirst"));
+        scan.setProbeMarker("CHretry");
+        assertFalse(scan.isProbeActive("CHfirst"));
+        assertTrue(scan.isProbeActive("CHretry"));
+    }
+
     private static CheckPlayerData scan(boolean automatic, boolean confirmation) {
         return new CheckPlayerData(UUID.randomUUID(), null, List.of(), List.of(),
                 automatic, "Auto-join check", confirmation);

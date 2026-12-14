@@ -122,8 +122,18 @@ public class CheckManager {
 
         data.setSignLocation(signLoc);
         data.setProbeMarker(marker);
-        PacketSignProbe.open(target, signLoc, lines);
-        PacketSignProbe.close(target);
+        PacketSignProbe.place(target, signLoc, lines);
+        FoliaScheduler.runAtEntityLater(plugin, target, () -> {
+            if (activeChecks.get(uuid) != data || !data.isProbeActive(marker)
+                    || !target.isOnline() || !signLoc.getWorld().equals(target.getWorld())) return;
+            PacketSignProbe.openEditor(target, signLoc);
+            FoliaScheduler.runAtEntityLater(plugin, target, () -> {
+                if (activeChecks.get(uuid) == data && data.isProbeActive(marker)
+                        && target.isOnline() && signLoc.getWorld().equals(target.getWorld())) {
+                    PacketSignProbe.close(target);
+                }
+            }, 1L);
+        }, 1L);
 
         WrappedTask timeout = FoliaScheduler.runAtEntityLater(plugin, target, () -> {
             CheckPlayerData current = activeChecks.get(uuid);
@@ -146,7 +156,7 @@ public class CheckManager {
             for (HackDefinition hack : batch) current.getResults().put(hack.getId(), HackResult.PROTECTED);
             current.incrementBatch();
             scheduleNextOrFinish(uuid);
-        }, plugin.getConfigManager().getTimeoutTicks());
+        }, Math.max(3L, plugin.getConfigManager().getTimeoutTicks()));
 
         data.setSignTimeoutTask(timeout);
     }

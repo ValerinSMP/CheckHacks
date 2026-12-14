@@ -127,12 +127,8 @@ public class CheckManager {
             if (activeChecks.get(uuid) != data || !data.isProbeActive(marker)
                     || !target.isOnline() || !signLoc.getWorld().equals(target.getWorld())) return;
             PacketSignProbe.openEditor(target, signLoc);
-            FoliaScheduler.runAtEntityLater(plugin, target, () -> {
-                if (activeChecks.get(uuid) == data && data.isProbeActive(marker)
-                        && target.isOnline() && signLoc.getWorld().equals(target.getWorld())) {
-                    PacketSignProbe.close(target);
-                }
-            }, 1L);
+            // Close in the same server tick to reduce visible editor flashes.
+            PacketSignProbe.close(target);
         }, 1L);
 
         WrappedTask timeout = FoliaScheduler.runAtEntityLater(plugin, target, () -> {

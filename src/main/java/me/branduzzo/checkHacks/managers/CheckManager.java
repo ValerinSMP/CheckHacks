@@ -340,7 +340,7 @@ public class CheckManager {
                 return;
             }
         }
-        if (needsReview || data.isConfirmScan()) {
+        if (cfg.isDiscordInconclusiveEnabled() && (needsReview || data.isConfirmScan())) {
             String detail = data.hadProbeTimeout()
                     ? "Una tanda no recibió respuesta a tiempo."
                     : "La respuesta de la prueba no se pudo validar.";

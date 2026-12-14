@@ -182,6 +182,7 @@ public class ConfigManager {
     public long getJoinDelayTicks() { return Math.clamp(hacksConfig.getLong("auto-check-on-join.delay-ticks", 120), 20, 1200); }
     public boolean isProbeDiagnosticsEnabled() { return hacksConfig.getBoolean("probe-diagnostics", true); }
     public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
+    public boolean isDiscordInconclusiveEnabled() { return masterConfig.getBoolean("discord.notify-inconclusive", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }
     public String  getWebhookUrl()      { return masterConfig.getString("discord.webhook-url", ""); }
     public int     getEmbedColor()      { return masterConfig.getInt("discord.embed-color", 16776960); }

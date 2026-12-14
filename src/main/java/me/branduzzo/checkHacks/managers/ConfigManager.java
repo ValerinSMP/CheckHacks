@@ -181,6 +181,7 @@ public class ConfigManager {
     public String getDiscordServerName() { return masterConfig.getString("discord.server-name", "Lobby"); }
     public long getJoinDelayTicks() { return Math.clamp(hacksConfig.getLong("auto-check-on-join.delay-ticks", 120), 20, 1200); }
     public boolean isProbeDiagnosticsEnabled() { return hacksConfig.getBoolean("probe-diagnostics", true); }
+    public boolean isMeteorKickEnabled() { return hacksConfig.getBoolean("meteor-kicks-enabled", false); }
     public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
     public boolean isDiscordInconclusiveEnabled() { return masterConfig.getBoolean("discord.notify-inconclusive", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }

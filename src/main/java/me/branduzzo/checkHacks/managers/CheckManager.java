@@ -4,7 +4,6 @@ import me.branduzzo.checkHacks.AlertMode;
 import me.branduzzo.checkHacks.ChannelHints;
 import me.branduzzo.checkHacks.CheckHacksPlugin;
 import me.branduzzo.checkHacks.CheckPlayerData;
-import me.branduzzo.checkHacks.CommandRule;
 import me.branduzzo.checkHacks.HackDefinition;
 import me.branduzzo.checkHacks.HackResult;
 import me.branduzzo.checkHacks.ProbeEvidence;
@@ -313,22 +312,10 @@ public class CheckManager {
     private void applyModeration(CheckPlayerData data, Player target, String name, boolean needsReview) {
         ConfigManager cfg = plugin.getConfigManager();
         UUID uuid = data.getTargetUUID();
-        for (HackDefinition hack : data.getAllHacks()) {
-            HackResult result = data.getResults().get(hack.getId());
-            if (!ProbeEvidence.canEnforce(cfg.isEnforcementEnabled(), data.isConfirmScan(), result)) continue;
-            for (CommandRule rule : cfg.getRulesForHack(hack.getId())) {
-                String command = applyCommandPlaceholders(rule.getCommand(), name, hack.getDisplayName());
-                if (!rule.matchesResult(result) || !command.startsWith("litebans:kick ")) continue;
-                FoliaScheduler.runGlobal(plugin, () -> {
-                    // A reconnect creates a different Player object even when the UUID is unchanged.
-                    if (!cfg.isEnforcementEnabled() || target == null || Bukkit.getPlayer(uuid) != target
-                            || !target.isOnline() || target.hasPermission("checkhacks.bypass")) return;
-                    if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
-                        notifyDiscord(uuid, name, hack.getDisplayName(), "Detectado en ambas pasadas", true);
-                    }
-                });
-                return;
-            }
+        if (ProbeEvidence.canEnforce(cfg.isMeteorKickEnabled(), data.isConfirmScan(),
+                data.getResults().get("meteor-client"))) {
+            kickMeteor(uuid, target, name);
+            return;
         }
         if (data.isConfirmScan()) {
             String confirmed = data.getAllHacks().stream()
@@ -383,13 +370,37 @@ public class CheckManager {
         WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
     }
 
-    private String applyCommandPlaceholders(String command, String playerName, String hackName) {
-        return command
-                .replace("%player%", playerName)
-                .replace("%hack%", hackName)
-                .replace("&hack&", hackName)
-                .replace("{hack}", hackName)
-                .replace("{player}", playerName);
+    private void kickMeteor(UUID uuid, Player target, String name) {
+        var liteBans = Bukkit.getPluginManager().getPlugin("LiteBans");
+        if (liteBans == null || !liteBans.isEnabled()) {
+            plugin.getLogger().warning("Meteor kick skipped: LiteBans is unavailable");
+            return;
+        }
+        // Exact reason isolates this signature from older kicks and future mod policies.
+        String reason = "Estás usando Meteor Client, que no aceptamos en ValerinSMP. "
+                + "Desactívalo y vuelve a entrar. Si volvemos a confirmarlo, el staff revisará un posible ban.";
+        FoliaScheduler.runAsync(plugin, () -> {
+            KickHistory.Incident incident;
+            try {
+                incident = KickHistory.classify(KickHistory.latestKick(liteBans, uuid, reason), System.currentTimeMillis());
+            } catch (ReflectiveOperationException | java.sql.SQLException | RuntimeException error) {
+                plugin.getLogger().warning("Meteor kick skipped: could not verify LiteBans history ("
+                        + error.getClass().getSimpleName() + ")");
+                return;
+            }
+            FoliaScheduler.runGlobal(plugin, () -> {
+                if (!plugin.getConfigManager().isMeteorKickEnabled() || target == null || Bukkit.getPlayer(uuid) != target
+                        || !target.isOnline() || target.hasPermission("checkhacks.bypass")) return;
+                if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "litebans:kick -s " + name + " " + reason)) return;
+                plugin.getLogger().info("Meteor kick requested player=" + name + " incident=" + incident);
+                if (incident != KickHistory.Incident.RETRY) {
+                    String result = incident == KickHistory.Incident.REVIEW
+                            ? "Misma firma tras otro incidente. Requiere revisión de staff"
+                            : "Firma confirmada en ambas pasadas. Primer aviso";
+                    notifyDiscord(uuid, name, "Meteor Client", result, true);
+                }
+            });
+        });
     }
 
     private void notifyInitiator(CheckPlayerData data, Component msg, boolean flagged) {

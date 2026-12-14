@@ -205,6 +205,7 @@ command-rules:
 # Enforcement requires an exact positive response twice and a LiteBans kick rule.
 # positive-responses can be set on an individual, verified hack definition.
 enforcement-enabled: false
+meteor-kicks-enabled: false
 probe-diagnostics: true
 doublecheck: true
 timeout-ticks: 200

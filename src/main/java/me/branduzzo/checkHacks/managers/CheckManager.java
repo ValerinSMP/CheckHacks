@@ -1,6 +1,7 @@
 package me.branduzzo.checkHacks.managers;
 
 import me.branduzzo.checkHacks.AlertMode;
+import me.branduzzo.checkHacks.ChannelHints;
 import me.branduzzo.checkHacks.CheckHacksPlugin;
 import me.branduzzo.checkHacks.CheckPlayerData;
 import me.branduzzo.checkHacks.CommandRule;
@@ -341,14 +342,32 @@ public class CheckManager {
         }
     }
 
+    public void reportChannelHints(Player player) {
+        ConfigManager cfg = plugin.getConfigManager();
+        if (!cfg.isDiscordEnabled() || player.hasPermission("checkhacks.bypass") || isBedrockPlayer(player)) return;
+        List<String> channels = ChannelHints.matches(player.getListeningPluginChannels());
+        if (channels.isEmpty() || !reserveDiscordAlert(player.getUniqueId(), "channel")) return;
+        String body = "## ℹ️ Coincidencia de nombre en canal\n"
+                + "👤 **Jugador** " + player.getName() + "\n"
+                + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
+                + "📡 **Canales anunciados** `" + String.join("`, `", channels) + "`\n"
+                + "⏳ **Resultado** Coincidencia de nombre. No confirma el mod ni su uso.\n"
+                + "🛡️ **Acción** Sin sanción";
+        WebhookUtil.sendRaw(cfg.getWebhookUrl(), 0x7289da, body, true);
+    }
+
+    private boolean reserveDiscordAlert(UUID uuid, String kind) {
+        long now = System.currentTimeMillis();
+        long cooldown = plugin.getConfigManager().getDiscordCooldownSeconds() * 1000L;
+        lastDiscordAlert.entrySet().removeIf(entry -> now - entry.getValue() >= cooldown);
+        return lastDiscordAlert.putIfAbsent(uuid + ":" + kind, now) == null;
+    }
+
     private void notifyDiscord(UUID uuid, String player, String mod, String result, boolean kick) {
         ConfigManager cfg = plugin.getConfigManager();
         if (!cfg.isDiscordEnabled()) return;
-        long now = System.currentTimeMillis();
-        long cooldown = cfg.getDiscordCooldownSeconds() * 1000L;
-        lastDiscordAlert.entrySet().removeIf(entry -> now - entry.getValue() >= cooldown);
         boolean confirmed = !mod.isEmpty();
-        if (lastDiscordAlert.putIfAbsent(uuid + (confirmed ? ":confirmed" : ":inconclusive"), now) != null) return;
+        if (!reserveDiscordAlert(uuid, confirmed ? "confirmed" : "inconclusive")) return;
         String title = kick ? "🚫 Mod no permitido" : (confirmed ? "🔎 Firma de mod detectada" : "⚠️ Comprobación inconclusa");
         String body = "👤 **Jugador** " + player + "\n"
                 + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"

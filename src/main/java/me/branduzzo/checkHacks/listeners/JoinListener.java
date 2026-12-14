@@ -56,6 +56,7 @@ public class JoinListener implements Listener {
                 FoliaScheduler.runAtEntityLater(plugin, player, () -> {
                     if (!player.isOnline()) return;
                     java.util.List<HackDefinition> hacks = plugin.getConfigManager().getJoinCheckHacks();
+                    plugin.getCheckManager().reportChannelHints(player);
                     if (hacks.isEmpty()) return;
                     plugin.getMessageManager().broadcastAlerts(
                             plugin.getMessageManager().get("join-check", Map.of("player", player.getName())));

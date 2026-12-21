@@ -182,6 +182,11 @@ public class ConfigManager {
     public long getJoinDelayTicks() { return Math.clamp(hacksConfig.getLong("auto-check-on-join.delay-ticks", 120), 20, 1200); }
     public boolean isProbeDiagnosticsEnabled() { return hacksConfig.getBoolean("probe-diagnostics", true); }
     public boolean isMeteorKickEnabled() { return hacksConfig.getBoolean("meteor-kicks-enabled", false); }
+    public String kickLabel(String id) {
+        String label = hacksConfig.getString("kick-mods." + id, "");
+        if (!label.isBlank()) return label;
+        return id.equals("meteor-client") && isMeteorKickEnabled() ? "Meteor Client" : "";
+    }
     public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
     public boolean isDiscordInconclusiveEnabled() { return masterConfig.getBoolean("discord.notify-inconclusive", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }

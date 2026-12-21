@@ -206,6 +206,8 @@ command-rules:
 # positive-responses can be set on an individual, verified hack definition.
 enforcement-enabled: false
 meteor-kicks-enabled: false
+# Exact signature IDs mapped to stable names used in kick messages and shared history.
+kick-mods: {}
 probe-diagnostics: true
 doublecheck: true
 timeout-ticks: 200

@@ -380,14 +380,19 @@ public class CheckManager {
             return;
         }
         // The canonical label keeps incident history shared across distinct signatures.
-        String reason = "Este mod no se acepta en ValerinSMP. Mod: " + label
+        String previousReason = "Este mod no se acepta en ValerinSMP. Mod: " + label
                 + ". Desactívalo y vuelve a entrar.";
+        String reason = "Este mod no se acepta en ValerinSMP.\nMod: " + label
+                + "\n\nDesactívalo y vuelve a entrar."
+                + "\nSi crees que es un error, abre un ticket en discord.gg/valerinsmp.";
         String previousMeteorReason = "Estás usando Meteor Client, que no aceptamos en ValerinSMP. "
                 + "Desactívalo y vuelve a entrar. Si volvemos a confirmarlo, el staff revisará un posible ban.";
         FoliaScheduler.runAsync(plugin, () -> {
             KickHistory.Incident incident;
             try {
                 Long previous = KickHistory.latestKick(liteBans, uuid, reason);
+                Long oldPolicy = KickHistory.latestKick(liteBans, uuid, previousReason);
+                if (oldPolicy != null && (previous == null || oldPolicy > previous)) previous = oldPolicy;
                 if (label.equals("Meteor Client")) {
                     Long legacy = KickHistory.latestKick(liteBans, uuid, previousMeteorReason);
                     if (legacy != null && (previous == null || legacy > previous)) previous = legacy;
@@ -405,7 +410,7 @@ public class CheckManager {
                 plugin.getLogger().info("Mod kick requested mod=" + label + " player=" + name + " incident=" + incident);
                 if (incident != KickHistory.Incident.RETRY) {
                     String result = incident == KickHistory.Incident.REVIEW
-                            ? "Misma firma tras otro incidente. Requiere revisión de staff"
+                            ? "Mismo mod tras otro incidente. Nueva expulsión"
                             : "Firma confirmada en ambas pasadas. Primer aviso";
                     notifyDiscord(uuid, name, label, result, true);
                 }

@@ -24,14 +24,24 @@ final class KickHistory {
         Class<?> type = Class.forName("litebans.api.Database", true, liteBans.getClass().getClassLoader());
         Object database = type.getMethod("get").invoke(null);
         try (PreparedStatement statement = (PreparedStatement) type.getMethod("prepareStatement", String.class)
-                .invoke(database, "SELECT time FROM {kicks} WHERE uuid = ? AND reason = ? ORDER BY time DESC LIMIT 1")) {
+                .invoke(database, "SELECT time FROM {kicks} WHERE uuid = ? AND (reason = ? OR reason = ?) ORDER BY time DESC LIMIT 1")) {
             statement.setString(1, uuid.toString());
             statement.setString(2, reason);
+            statement.setString(3, storedReason(reason));
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next() ? rows.getLong(1) : null;
             }
         }
     }
 
+    static String storedReason(String reason) {
+        return reason.replaceAll("\\s+", " ").trim();
+    }
+
+    static Action action(Incident incident, boolean banEligible) {
+        return banEligible && incident == Incident.REVIEW ? Action.BAN : Action.KICK;
+    }
+
     enum Incident { FIRST, RETRY, REVIEW }
+    enum Action { NONE, KICK, BAN }
 }

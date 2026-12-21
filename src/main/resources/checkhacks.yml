@@ -208,6 +208,9 @@ enforcement-enabled: false
 meteor-kicks-enabled: false
 # Exact signature IDs mapped to stable names used in kick messages and shared history.
 kick-mods: {}
+# Only exact configured signatures can escalate after a prior warned incident.
+ban-mods: []
+repeat-ban-duration: "30d"
 probe-diagnostics: true
 doublecheck: true
 timeout-ticks: 200

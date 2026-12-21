@@ -9,6 +9,7 @@ web-editor:
 
 discord:
   notify-inconclusive: false
+  notify-unsanctioned: false
   enabled: false
   cooldown-seconds: 300
   server-name: "Lobby"

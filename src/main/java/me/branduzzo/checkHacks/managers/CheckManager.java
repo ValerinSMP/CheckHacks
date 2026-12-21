@@ -326,7 +326,7 @@ public class CheckManager {
                     .map(HackDefinition::getDisplayName).distinct()
                     .collect(java.util.stream.Collectors.joining(", "));
             if (!confirmed.isEmpty()) {
-                notifyDiscord(uuid, name, confirmed, "Firma confirmada en ambas pasadas", false);
+                notifyDiscord(uuid, name, confirmed, "Firma confirmada en ambas pasadas", KickHistory.Action.NONE);
                 return;
             }
         }
@@ -334,13 +334,14 @@ public class CheckManager {
             String detail = data.hadProbeTimeout()
                     ? "Una tanda no recibió respuesta a tiempo."
                     : "La respuesta de la prueba no se pudo validar.";
-            notifyDiscord(uuid, name, "", detail + " No se confirmó ningún mod.", false);
+            notifyDiscord(uuid, name, "", detail + " No se confirmó ningún mod.", KickHistory.Action.NONE);
         }
     }
 
     public void reportChannelHints(Player player) {
         ConfigManager cfg = plugin.getConfigManager();
-        if (!cfg.isDiscordEnabled() || player.hasPermission("checkhacks.bypass") || isBedrockPlayer(player)) return;
+        if (!cfg.isDiscordEnabled() || !cfg.isDiscordUnsanctionedEnabled()
+                || player.hasPermission("checkhacks.bypass") || isBedrockPlayer(player)) return;
         List<String> channels = ChannelHints.matches(player.getListeningPluginChannels());
         if (channels.isEmpty() || !reserveDiscordAlert(player.getUniqueId(), "channel")) return;
         String body = "## ℹ️ Coincidencia de nombre en canal\n"
@@ -359,18 +360,24 @@ public class CheckManager {
         return lastDiscordAlert.putIfAbsent(uuid + ":" + kind, now) == null;
     }
 
-    private void notifyDiscord(UUID uuid, String player, String mod, String result, boolean kick) {
+    private void notifyDiscord(UUID uuid, String player, String mod, String result, KickHistory.Action action) {
         ConfigManager cfg = plugin.getConfigManager();
-        if (!cfg.isDiscordEnabled()) return;
+        boolean sanctioned = action != KickHistory.Action.NONE;
+        if (!cfg.isDiscordEnabled() || (!sanctioned && !cfg.isDiscordUnsanctionedEnabled())) return;
         boolean confirmed = !mod.isEmpty();
-        if (!reserveDiscordAlert(uuid, confirmed ? "confirmed" : "inconclusive")) return;
-        String title = kick ? "🚫 Mod no permitido" : (confirmed ? "🔎 Firma de mod detectada" : "⚠️ Comprobación inconclusa");
+        if (!reserveDiscordAlert(uuid, sanctioned ? action.name() + ":" + mod : (confirmed ? "confirmed" : "inconclusive"))) return;
+        String title = action == KickHistory.Action.BAN ? "🔨 Reincidencia confirmada" :
+                (sanctioned ? "🚫 Mod no permitido" : (confirmed ? "🔎 Firma de mod detectada" : "⚠️ Comprobación inconclusa"));
         String body = "👤 **Jugador** " + player + "\n"
                 + "🏰 **Servidor** " + cfg.getDiscordServerName() + "\n"
                 + (confirmed ? "🧩 **Firma de** " + mod + "\n" : "")
                 + (confirmed ? "✅ **Verificación** " : "⏳ **Resultado** ") + result + "\n"
-                + (kick ? "🔨 **Acción** Expulsión enviada a LiteBans" : "🛡️ **Acción** Sin sanción");
-        WebhookUtil.sendRaw(cfg.getWebhookUrl(), kick ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
+                + switch (action) {
+                    case BAN -> "🔨 **Acción** Baneo enviado a LiteBans";
+                    case KICK -> "🔨 **Acción** Expulsión enviada a LiteBans";
+                    case NONE -> "🛡️ **Acción** Sin sanción";
+                };
+        WebhookUtil.sendRaw(cfg.getWebhookUrl(), sanctioned ? 0xe05252 : 0xe2a740, "## " + title + "\n" + body, true);
     }
 
     private void kickConfirmedMod(UUID uuid, Player target, String name, String modId, String label) {
@@ -382,20 +389,27 @@ public class CheckManager {
         // The canonical label keeps incident history shared across distinct signatures.
         String previousReason = "Este mod no se acepta en ValerinSMP. Mod: " + label
                 + ". Desactívalo y vuelve a entrar.";
+        String duration = plugin.getConfigManager().banDuration(modId);
+        boolean banEligible = !duration.isBlank();
+        String appeal = "\nSi crees que es un error, abre un ticket en discord.gg/valerinsmp.";
+        String durationText = duration.endsWith("d") ? duration.substring(0, duration.length() - 1) + " días" : duration;
+        String warning = banEligible ? "\nUna nueva detección confirmada de este mod después de 10 minutos resultará en un baneo de " + durationText + "." : "";
         String reason = "Este mod no se acepta en ValerinSMP.\nMod: " + label
-                + "\n\nDesactívalo y vuelve a entrar."
-                + "\nSi crees que es un error, abre un ticket en discord.gg/valerinsmp.";
+                + "\n\nDesactívalo y vuelve a entrar." + warning + appeal;
         String previousMeteorReason = "Estás usando Meteor Client, que no aceptamos en ValerinSMP. "
                 + "Desactívalo y vuelve a entrar. Si volvemos a confirmarlo, el staff revisará un posible ban.";
         FoliaScheduler.runAsync(plugin, () -> {
             KickHistory.Incident incident;
             try {
                 Long previous = KickHistory.latestKick(liteBans, uuid, reason);
-                Long oldPolicy = KickHistory.latestKick(liteBans, uuid, previousReason);
-                if (oldPolicy != null && (previous == null || oldPolicy > previous)) previous = oldPolicy;
-                if (label.equals("Meteor Client")) {
-                    Long legacy = KickHistory.latestKick(liteBans, uuid, previousMeteorReason);
-                    if (legacy != null && (previous == null || legacy > previous)) previous = legacy;
+                // Only a kick containing the explicit ban warning qualifies as a previous incident for a ban.
+                if (!banEligible) {
+                    Long oldPolicy = KickHistory.latestKick(liteBans, uuid, previousReason);
+                    if (oldPolicy != null && (previous == null || oldPolicy > previous)) previous = oldPolicy;
+                    if (label.equals("Meteor Client")) {
+                        Long legacy = KickHistory.latestKick(liteBans, uuid, previousMeteorReason);
+                        if (legacy != null && (previous == null || legacy > previous)) previous = legacy;
+                    }
                 }
                 incident = KickHistory.classify(previous, System.currentTimeMillis());
             } catch (ReflectiveOperationException | java.sql.SQLException | RuntimeException error) {
@@ -404,15 +418,24 @@ public class CheckManager {
                 return;
             }
             FoliaScheduler.runGlobal(plugin, () -> {
-                if (!label.equals(plugin.getConfigManager().kickLabel(modId)) || target == null || Bukkit.getPlayer(uuid) != target
+                if (!label.equals(plugin.getConfigManager().kickLabel(modId))
+                        || !duration.equals(plugin.getConfigManager().banDuration(modId))
+                        || target == null || Bukkit.getPlayer(uuid) != target
                         || !target.isOnline() || target.hasPermission("checkhacks.bypass")) return;
-                if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "litebans:kick -s " + name + " " + reason)) return;
-                plugin.getLogger().info("Mod kick requested mod=" + label + " player=" + name + " incident=" + incident);
+                KickHistory.Action action = KickHistory.action(incident, banEligible);
+                String command = action == KickHistory.Action.BAN
+                        ? "litebans:tempban -s " + name + " " + duration
+                            + " Reincidencia confirmada: " + label + ". Apela en discord.gg/valerinsmp."
+                        : "litebans:kick -s " + name + " " + reason;
+                if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) return;
+                plugin.getLogger().info("Mod " + action + " requested mod=" + label + " player=" + name + " incident=" + incident);
                 if (incident != KickHistory.Incident.RETRY) {
-                    String result = incident == KickHistory.Incident.REVIEW
-                            ? "Mismo mod tras otro incidente. Nueva expulsión"
-                            : "Firma confirmada en ambas pasadas. Primer aviso";
-                    notifyDiscord(uuid, name, label, result, true);
+                    String result = action == KickHistory.Action.BAN
+                            ? "Mismo mod confirmado tras otro incidente. Duración: " + duration
+                            : (incident == KickHistory.Incident.REVIEW
+                                ? "Mismo mod tras otro incidente. Nueva expulsión"
+                                : "Firma confirmada en ambas pasadas. Primer aviso");
+                    notifyDiscord(uuid, name, label, result, action);
                 }
             });
         });

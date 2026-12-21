@@ -187,6 +187,12 @@ public class ConfigManager {
         if (!label.isBlank()) return label;
         return id.equals("meteor-client") && isMeteorKickEnabled() ? "Meteor Client" : "";
     }
+    public String banDuration(String id) {
+        if (!hacksConfig.getStringList("ban-mods").contains(id)) return "";
+        String duration = hacksConfig.getString("repeat-ban-duration", "").trim();
+        return duration.matches("[1-9][0-9]*[dhwm]") ? duration : "";
+    }
+    public boolean isDiscordUnsanctionedEnabled() { return masterConfig.getBoolean("discord.notify-unsanctioned", false); }
     public boolean isEnforcementEnabled() { return hacksConfig.getBoolean("enforcement-enabled", false); }
     public boolean isDiscordInconclusiveEnabled() { return masterConfig.getBoolean("discord.notify-inconclusive", false); }
     public boolean isDiscordEnabled()   { return masterConfig.getBoolean("discord.enabled", false); }

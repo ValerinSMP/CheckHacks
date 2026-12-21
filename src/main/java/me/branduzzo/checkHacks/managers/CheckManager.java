@@ -312,13 +312,20 @@ public class CheckManager {
     private void applyModeration(CheckPlayerData data, Player target, String name, boolean needsReview) {
         ConfigManager cfg = plugin.getConfigManager();
         UUID uuid = data.getTargetUUID();
+        HackDefinition selected = null;
         for (HackDefinition hack : data.getAllHacks()) {
             String label = cfg.kickLabel(hack.getId());
-            if (ProbeEvidence.canEnforce(!label.isBlank(), data.isConfirmScan(),
-                    data.getResults().get(hack.getId()))) {
-                kickConfirmedMod(uuid, target, name, hack.getId(), label);
-                return;
+            if (!ProbeEvidence.canEnforce(!label.isBlank(), data.isConfirmScan(),
+                    data.getResults().get(hack.getId()))) continue;
+            if (selected == null) selected = hack;
+            if (!cfg.banDuration(hack.getId()).isBlank()) {
+                selected = hack;
+                break;
             }
+        }
+        if (selected != null) {
+            kickConfirmedMod(uuid, target, name, selected.getId(), cfg.kickLabel(selected.getId()));
+            return;
         }
         if (data.isConfirmScan()) {
             String confirmed = data.getAllHacks().stream()
@@ -386,7 +393,7 @@ public class CheckManager {
             plugin.getLogger().warning("Mod kick skipped: LiteBans is unavailable");
             return;
         }
-        // The canonical label keeps incident history shared across distinct signatures.
+        // The warning reference binds escalation to the exact signature across lobbies.
         String previousReason = "Este mod no se acepta en ValerinSMP. Mod: " + label
                 + ". Desactívalo y vuelve a entrar.";
         String duration = plugin.getConfigManager().banDuration(modId);
@@ -395,7 +402,8 @@ public class CheckManager {
         String durationText = duration.endsWith("d") ? duration.substring(0, duration.length() - 1) + " días" : duration;
         String warning = banEligible ? "\nUna nueva detección confirmada de este mod después de 10 minutos resultará en un baneo de " + durationText + "." : "";
         String reason = "Este mod no se acepta en ValerinSMP.\nMod: " + label
-                + "\n\nDesactívalo y vuelve a entrar." + warning + appeal;
+                + "\n\nDesactívalo y vuelve a entrar." + warning + appeal
+                + (banEligible ? "\nReferencia: " + modId : "");
         String previousMeteorReason = "Estás usando Meteor Client, que no aceptamos en ValerinSMP. "
                 + "Desactívalo y vuelve a entrar. Si volvemos a confirmarlo, el staff revisará un posible ban.";
         FoliaScheduler.runAsync(plugin, () -> {

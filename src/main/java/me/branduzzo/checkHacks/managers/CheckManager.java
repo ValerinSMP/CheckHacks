@@ -9,6 +9,7 @@ import me.branduzzo.checkHacks.HackResult;
 import me.branduzzo.checkHacks.ProbeEvidence;
 import com.github.retrooper.packetevents.util.Vector3i;
 import me.branduzzo.checkHacks.utils.FoliaScheduler;
+import me.branduzzo.checkHacks.utils.NLoginSession;
 import me.branduzzo.checkHacks.utils.PacketSignProbe;
 import me.branduzzo.checkHacks.utils.WebhookUtil;
 import me.branduzzo.checkHacks.utils.WrappedTask;
@@ -56,6 +57,10 @@ public class CheckManager {
     public void startCheck(Player target, Player initiator,
                            List<HackDefinition> hacks, boolean autoCheck, String reason) {
         if (target.hasPermission("checkhacks.bypass") || hacks == null || hacks.isEmpty()) return;
+        if (!NLoginSession.isAuthenticated(target)) {
+            if (initiator != null) initiator.sendMessage("La sesión del jugador aún no está autenticada.");
+            return;
+        }
         UUID uuid = target.getUniqueId();
 
         if (activeChecks.containsKey(uuid) || plugin.getLangCheckManager().isChecking(uuid)) {
@@ -228,6 +233,7 @@ public class CheckManager {
         if (data == null) return;
 
         Player targetPlayer = Bukkit.getPlayer(uuid);
+        if (!NLoginSession.isAuthenticated(targetPlayer)) return;
         String targetName = targetPlayer != null ? targetPlayer.getName() : uuid.toString();
         String targetUUID = uuid.toString();
         String checkerName = data.getInitiatorUUID() != null
@@ -403,7 +409,7 @@ public class CheckManager {
         String warning = banEligible ? "\nUna nueva detección confirmada de este mod después de 10 minutos resultará en un baneo de " + durationText + "." : "";
         String reason = "Este mod no se acepta en ValerinSMP.\nMod: " + label
                 + "\n\nDesactívalo y vuelve a entrar." + warning + appeal
-                + (banEligible ? "\nReferencia: " + modId : "");
+                + (banEligible ? "\nReferencia: auth:" + modId : "");
         String previousMeteorReason = "Estás usando Meteor Client, que no aceptamos en ValerinSMP. "
                 + "Desactívalo y vuelve a entrar. Si volvemos a confirmarlo, el staff revisará un posible ban.";
         FoliaScheduler.runAsync(plugin, () -> {
@@ -428,7 +434,7 @@ public class CheckManager {
             FoliaScheduler.runGlobal(plugin, () -> {
                 if (!label.equals(plugin.getConfigManager().kickLabel(modId))
                         || !duration.equals(plugin.getConfigManager().banDuration(modId))
-                        || target == null || Bukkit.getPlayer(uuid) != target
+                        || !NLoginSession.isAuthenticated(target) || Bukkit.getPlayer(uuid) != target
                         || !target.isOnline() || target.hasPermission("checkhacks.bypass")) return;
                 KickHistory.Action action = KickHistory.action(incident, banEligible);
                 String command = action == KickHistory.Action.BAN

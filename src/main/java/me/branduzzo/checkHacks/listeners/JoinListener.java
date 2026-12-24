@@ -4,6 +4,7 @@ import me.branduzzo.checkHacks.CheckHacksPlugin;
 import me.branduzzo.checkHacks.ClientType;
 import me.branduzzo.checkHacks.HackDefinition;
 import me.branduzzo.checkHacks.utils.FoliaScheduler;
+import me.branduzzo.checkHacks.utils.NLoginSession;
 import me.branduzzo.checkHacks.utils.MessageUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -51,18 +52,9 @@ public class JoinListener implements Listener {
             plugin.getUpdateManager().notifyIfAvailable(player);
         }
 
-        if (plugin.getConfigManager().isJoinCheckEnabled() && !player.hasPermission("checkhacks.bypass")) {
-            if (!plugin.getConfigManager().isOnlyFirstJoin() || alreadyHackChecked.add(uuid)) {
-                FoliaScheduler.runAtEntityLater(plugin, player, () -> {
-                    if (!player.isOnline()) return;
-                    java.util.List<HackDefinition> hacks = plugin.getConfigManager().getJoinCheckHacks();
-                    plugin.getCheckManager().reportChannelHints(player);
-                    if (hacks.isEmpty()) return;
-                    plugin.getMessageManager().broadcastAlerts(
-                            plugin.getMessageManager().get("join-check", Map.of("player", player.getName())));
-                    plugin.getCheckManager().startCheck(player, null, hacks, true, "Auto-join check");
-                }, plugin.getConfigManager().getJoinDelayTicks());
-            }
+        if (plugin.getConfigManager().isJoinCheckEnabled()) {
+            FoliaScheduler.runAtEntityLater(plugin, player, () -> checkAfterAuthentication(player, 180),
+                    plugin.getConfigManager().getJoinDelayTicks());
         }
 
         if (plugin.getConfigManager().isLangJoinCheckEnabled()) {
@@ -78,6 +70,24 @@ public class JoinListener implements Listener {
                 }, 80L);
             }
         }
+    }
+
+    private void checkAfterAuthentication(Player player, int retries) {
+        if (!player.isOnline() || player.hasPermission("checkhacks.bypass")
+                || !plugin.getConfigManager().isJoinCheckEnabled()) return;
+        if (!NLoginSession.isAuthenticated(player)) {
+            if (retries > 0) {
+                FoliaScheduler.runAtEntityLater(plugin, player, () -> checkAfterAuthentication(player, retries - 1), 20L);
+            }
+            return;
+        }
+        java.util.List<HackDefinition> hacks = plugin.getConfigManager().getJoinCheckHacks();
+        if (hacks.isEmpty() || (plugin.getConfigManager().isOnlyFirstJoin()
+                && !alreadyHackChecked.add(player.getUniqueId()))) return;
+        plugin.getCheckManager().reportChannelHints(player);
+        plugin.getMessageManager().broadcastAlerts(
+                plugin.getMessageManager().get("join-check", Map.of("player", player.getName())));
+        plugin.getCheckManager().startCheck(player, null, hacks, true, "Auto-join check");
     }
 
     @EventHandler
